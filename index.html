@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dressy — Jadwal Outfit</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#16213e;--paper:#f5f6fa;--card:#fff;--line:#dfe2ec;--mute:#6b7390;--acc:#2f5bff;--hi:#ffd84d;--bad:#c62f3b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--ink:#eef0fa;--paper:#10152a;--card:#1a2140;--line:#2c3558;--mute:#9aa3c4;--acc:#7b98ff;--hi:#ffd84d;--bad:#ff7b86;color-scheme:dark}}
+*{box-sizing:border-box}
+html{padding-top:env(safe-area-inset-top,0)}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 15px/1.5 "DM Sans",system-ui,sans-serif}
+h1,h2,h3{font-family:"Bricolage Grotesque","DM Sans",sans-serif;margin:0;letter-spacing:-.02em}
+.wrap{max-width:960px;margin:0 auto;padding:20px 16px 80px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+.logo{font-size:30px;font-weight:800}
+.logo i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--hi);margin-left:3px}
+nav{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:20px}
+nav button{flex:1;border:0;background:none;color:var(--mute);font:500 15px inherit;font-family:inherit;padding:10px;border-radius:9px;cursor:pointer}
+nav button.on{background:var(--ink);color:var(--paper)}
+button,input,select{font-family:inherit;font-size:15px}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer}
+.btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+.x{background:none;border:0;color:var(--bad);cursor:pointer;font-size:13px;padding:4px}
+input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:20px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+label{font-size:13px;color:var(--mute);display:block;margin-bottom:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.tag{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.tag .ph{aspect-ratio:1;background-size:cover;background-position:center;display:grid;place-items:center;font-size:12px;color:#0008}
+.tag .meta{padding:10px}.tag b{display:block}.tag small{color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chip{border:1px solid var(--line);border-radius:99px;padding:6px 12px;cursor:pointer;display:flex;gap:6px;align-items:center;background:var(--card)}
+.chip input{width:auto;margin:0}.dot{width:12px;height:12px;border-radius:50%;border:1px solid #0003}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.day{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;min-height:150px}
+.day.today{border:2px solid var(--hi)}
+.day h3{font-size:15px}.day small{color:var(--mute);display:block;margin-bottom:8px}
+.day ul{margin:8px 0 0;padding:0;list-style:none;font-size:13px;color:var(--mute)}
+.bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.empty{color:var(--mute);padding:24px;text-align:center;border:1px dashed var(--line);border-radius:12px}
+.auth{max-width:380px;margin:12vh auto}.auth .panel{display:grid;gap:12px}
+.msg{color:var(--bad);font-size:14px;min-height:20px}
+@media(max-width:760px){.week{grid-template-columns:1fr}.day{min-height:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+const sb = supabase.createClient(DRESSY.SUPABASE_URL, DRESSY.SUPABASE_ANON_KEY);
+const CATS = ['Atasan','Bawahan','Dress','Outer','Sepatu','Aksesoris'];
+const DAYS = ['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'];
+let user, items = [], outfits = [], sched = [], tab = 'jadwal', ws = monday(new Date()), err = '';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function monday(d){ d = new Date(d); d.setDate(d.getDate() - (d.getDay()+6)%7); d.setHours(0,0,0,0); return d; }
+const iso = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0,10); };
+const fmt = d => d.toLocaleDateString('id-ID', {day:'numeric', month:'short'});
+
+async function init(){
+  const { data } = await sb.auth.getSession();
+  user = data.session?.user;
+  sb.auth.onAuthStateChange((_, s) => { const u = s?.user; if ((u?.id) !== (user?.id)) { user = u; boot(); } });
+  boot();
+}
+async function boot(){ if (!user) return renderAuth(); await load(); render(); }
+async function load(){
+  const [a, b, c] = await Promise.all([
+    sb.from('items').select('*').order('created_at', {ascending:false}),
+    sb.from('outfits').select('*').order('created_at', {ascending:false}),
+    sb.from('schedule').select('*')
+  ]);
+  items = a.data || []; outfits = b.data || []; sched = c.data || [];
+}
+
+function renderAuth(msg = ''){
+  $('#app').innerHTML = `<div class="auth"><h1 class="logo">Dressy<i></i></h1>
+  <p style="color:var(--mute)">Atur outfit untuk setiap hari, tanpa bingung di pagi hari.</p>
+  <div class="panel"><div><label for="em">Email</label><input id="em" type="email" autocomplete="email"></div>
+  <div><label for="pw">Kata sandi (min. 6 karakter)</label><input id="pw" type="password" autocomplete="current-password"></div>
+  <div class="msg" id="am">${esc(msg)}</div>
+  <button class="btn" onclick="auth('in')">Masuk</button>
+  <button class="btn ghost" onclick="auth('up')">Buat akun baru</button></div></div>`;
+}
+async function auth(mode){
+  const email = $('#em').value.trim(), password = $('#pw').value;
+  const r = mode === 'in' ? await sb.auth.signInWithPassword({email, password}) : await sb.auth.signUp({email, password});
+  if (r.error) return $('#am').textContent = r.error.message;
+  if (mode === 'up' && !r.data.session) $('#am').textContent = 'Akun dibuat. Cek email untuk konfirmasi, lalu masuk.';
+}
+const logout = () => sb.auth.signOut();
+
+function render(){
+  const tabs = [['jadwal','Jadwal'],['outfit','Outfit'],['lemari','Lemari']];
+  $('#app').innerHTML = `<header><h1 class="logo">Dressy<i></i></h1><button class="btn ghost" onclick="logout()">Keluar</button></header>
+  <nav>${tabs.map(([k,v]) => `<button class="${tab===k?'on':''}" onclick="go('${k}')">${v}</button>`).join('')}</nav>
+  <div class="msg">${esc(err)}</div>${{jadwal:vJadwal, outfit:vOutfit, lemari:vLemari}[tab]()}`;
+}
+const go = t => { tab = t; err = ''; render(); };
+const fail = e => { err = e ? e.message : ''; return !!e; };
+
+/* ---------- Lemari ---------- */
+function vLemari(){
+  return `<div class="panel"><div class="row">
+  <div><label for="n">Nama pakaian</label><input id="n" placeholder="Kemeja linen putih"></div>
+  <div><label for="c">Kategori</label><select id="c">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></div>
+  <div><label for="k">Warna</label><input id="k" type="color" value="#2f5bff"></div>
+  <div><label for="f">Foto (opsional)</label><input id="f" type="file" accept="image/*"></div>
+  <button class="btn" onclick="addItem()">Simpan ke lemari</button></div></div>
+  ${items.length ? `<div class="grid">${items.map(i => `<div class="tag">
+    <div class="ph" style="background-color:${esc(i.color)};${i.image_url?`background-image:url('${esc(i.image_url)}')`:''}">${i.image_url?'':esc(i.category)}</div>
+    <div class="meta"><b>${esc(i.name)}</b><small>${esc(i.category)}</small><br><button class="x" onclick="delItem('${i.id}')">Hapus</button></div></div>`).join('')}</div>`
+  : `<div class="empty">Lemari masih kosong. Tambahkan pakaian pertamamu di atas.</div>`}`;
+}
+async function addItem(){
+  const name = $('#n').value.trim(); if (!name) return fail({message:'Isi nama pakaian dulu.'}) || render();
+  let image_url = null; const f = $('#f').files[0];
+  if (f) {
+    const path = `${user.id}/${Date.now()}.${(f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')}`;
+    const up = await sb.storage.from('items').upload(path, f);
+    if (fail(up.error)) return render();
+    image_url = sb.storage.from('items').getPublicUrl(path).data.publicUrl;
+  }
+  if (fail((await sb.from('items').insert({name, category:$('#c').value, color:$('#k').value, image_url, user_id:user.id})).error)) return render();
+  await load(); render();
+}
+async function delItem(id){
+  if (!confirm('Hapus pakaian ini?')) return;
+  fail((await sb.from('items').delete().eq('id', id)).error);
+  await load(); render();
+}
+
+/* ---------- Outfit ---------- */
+function vOutfit(){
+  if (!items.length) return `<div class="empty">Tambahkan pakaian di tab Lemari dulu, lalu padukan di sini.</div>`;
+  return `<div class="panel"><label for="on">Nama outfit</label><input id="on" placeholder="Kerja santai">
+  <div class="chips">${items.map(i => `<label class="chip"><input type="checkbox" value="${i.id}"><span class="dot" style="background:${esc(i.color)}"></span>${esc(i.name)}</label>`).join('')}</div>
+  <button class="btn" onclick="addOutfit()">Simpan outfit</button></div>
+  ${outfits.length ? `<div class="grid">${outfits.map(o => `<div class="tag"><div class="meta"><b>${esc(o.name)}</b>
+    <small>${o.item_ids.map(id => esc(items.find(i => i.id===id)?.name || '?')).join(', ') || 'Kosong'}</small><br>
+    <button class="x" onclick="delOutfit('${o.id}')">Hapus</button></div></div>`).join('')}</div>` : `<div class="empty">Belum ada outfit. Pilih beberapa pakaian lalu simpan.</div>`}`;
+}
+async function addOutfit(){
+  const name = $('#on').value.trim(), item_ids = [...document.querySelectorAll('.chips input:checked')].map(x => x.value);
+  if (!name || !item_ids.length) { err = 'Isi nama outfit dan pilih minimal satu pakaian.'; return render(); }
+  if (fail((await sb.from('outfits').insert({name, item_ids, user_id:user.id})).error)) return render();
+  await load(); render();
+}
+async function delOutfit(id){
+  if (!confirm('Hapus outfit ini? Jadwalnya ikut terhapus.')) return;
+  fail((await sb.from('outfits').delete().eq('id', id)).error);
+  await load(); render();
+}
+
+/* ---------- Jadwal ---------- */
+function vJadwal(){
+  const today = iso(new Date());
+  const days = DAYS.map((n, k) => { const d = new Date(ws); d.setDate(d.getDate()+k); return {n, d, key: iso(d)}; });
+  const end = days[6].d;
+  return `<div class="bar"><button class="btn ghost" onclick="shift(-7)">Minggu lalu</button>
+  <b>${fmt(ws)} – ${fmt(end)}</b><button class="btn ghost" onclick="shift(7)">Minggu depan</button></div>
+  ${outfits.length ? '' : `<div class="empty" style="margin-bottom:12px">Buat outfit dulu di tab Outfit, lalu pilih untuk tiap hari.</div>`}
+  <div class="week">${days.map(({n, d, key}) => {
+    const s = sched.find(x => x.date === key), o = s && outfits.find(x => x.id === s.outfit_id);
+    return `<div class="day ${key===today?'today':''}"><h3>${n}</h3><small>${fmt(d)}</small>
+    <select aria-label="Outfit hari ${n}" onchange="setDay('${key}', this.value)"><option value="">Belum dipilih</option>
+    ${outfits.map(x => `<option value="${x.id}" ${s?.outfit_id===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
+    ${o ? `<ul>${o.item_ids.map(id => `<li>${esc(items.find(i => i.id===id)?.name || '?')}</li>`).join('')}</ul>` : ''}</div>`;
+  }).join('')}</div>`;
+}
+const shift = n => { ws.setDate(ws.getDate()+n); render(); };
+async function setDay(date, outfit_id){
+  const r = outfit_id
+    ? await sb.from('schedule').upsert({user_id:user.id, date, outfit_id}, {onConflict:'user_id,date'})
+    : await sb.from('schedule').delete().eq('date', date);
+  fail(r.error); await load(); render();
+}
+
+init();
+</script>
+</body>
+</html>
